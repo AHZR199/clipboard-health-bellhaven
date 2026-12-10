@@ -6,6 +6,8 @@ This is a small local app for checking which facilities belong to Bellhaven Seni
 
 For a quick look, start in practice mode and try the two examples below. Both involve an ownership change, but only one allows the existing account to move.
 
+The [daily schedule](#daily-schedule) shows how to refresh the queue each morning with cron.
+
 ## Run it locally
 
 I used Python 3.14 on macOS. The app uses Unix file locks, so use macOS, Linux or WSL. The frontend is plain HTML, CSS and JavaScript. There’s no frontend build step.
@@ -19,9 +21,9 @@ python -m pip install -r requirements.txt
 python app.py practice
 ```
 
-Open [localhost:8766](http://127.0.0.1:8766). The Practice badge means all changes stay on your machine. Try Maplewood for a direct parent change and New Carlisle for an account with an unpaid balance. Approve one, reject another, then run sync twice and check Activity. The menu in the top right lets you reset the sample data.
+Open [localhost:8766](http://127.0.0.1:8766). The Practice badge means all changes stay on your machine. Try Maplewood for a direct parent change and New Carlisle for an account with an unpaid balance. Approve one, reject another, then click **Run sync** twice to repeat the comparison and check Activity. The menu in the top right lets you reset the sample data.
 
-The [practice accounts](fixtures/README.md) are made up. They use the 35 public listings, so the practice counts will differ from the original sandbox run below.
+The [practice accounts](fixtures/README.md) are made up. They use the 35 public listings, so the practice counts will differ from those in the assessment sandbox.
 
 ## Use the assessment sandbox
 
@@ -33,6 +35,28 @@ Open [localhost:8765](http://127.0.0.1:8765) and check for the Live CRM badge. T
 - Review queue shows the original values, proposed fields and source listing. Matches shows locations that need no edits.
 - Activity keeps decisions and links to saved accounts. CRM accounts shows the latest local snapshot, including verified write results.
 - Keep the same project folder and token between runs. The local history lives under `data/` and is excluded from Git. A fresh clone won’t remember a previous rejection or hold.
+
+## Daily schedule
+
+I chose local cron because the app keeps decisions in `data/` on the reviewer’s machine. A fresh GitHub Actions runner wouldn’t have that history. The [cron example](schedule/crontab.example) is included for the assessment. It hasn’t been installed.
+
+```cron
+15 6 * * * cd "/absolute/path/to/Bellhaven" && ./schedule/daily.sh >> "$HOME/bellhaven-sync.log" 2>&1
+```
+
+At **6:15 a.m. every day** in the machine’s local time, [daily.sh](schedule/daily.sh) runs `.venv/bin/python3 app.py sync` and exits. It reads Bellhaven’s listings and the CRM accounts and contacts, compares them, and saves the review queue locally. The web server can be off. **The job never approves a proposal or writes to the CRM.**
+
+The app checks each proposal against saved decisions. If you reject a change today, the same proposal stays out of tomorrow’s queue. A change in the underlying evidence can bring it back for review.
+
+### Enable and check the job
+
+1. Finish the local setup above. In the same project folder, run `pwd` to get the absolute path and `chmod +x schedule/daily.sh` to ensure cron can run the script.
+2. Supply the same `BH_TOKEN` to the job through a secret manager. Cron won’t inherit the token entered at the app’s launch prompt. On macOS, you can use the alternative line in [crontab.example](schedule/crontab.example) with a Keychain generic password named `Bellhaven-Sandbox` under your macOS username. Keep the token out of the repository and crontab.
+3. Test the job from the project folder with `./schedule/daily.sh` and the token available in its environment. For Keychain, use the command after `&&` in the alternative line without the log redirection. A successful run prints the counts of communities, accounts and pending proposals.
+4. Run `crontab -e`, paste **one** entry, replace the example path with the path from step 1 and remove the leading `#` if using Keychain. Save and run `crontab -l` to confirm the entry.
+5. After the first scheduled run, check `tail -n 20 "$HOME/bellhaven-sync.log"` for the counts or any errors. Open or refresh the app to see the queue.
+
+The machine needs to be awake and online at 6:15. If a source fails validation, the job exits before replacing the saved queue. To stop daily runs, remove the entry with `crontab -e`.
 
 ## How the matching works
 
@@ -71,12 +95,6 @@ node --test tests/ui.test.js
 Node is only needed for the second command. The public checkout runs 80 Python tests and 12 JavaScript tests. The tests cover scraped page counts, matching, stale approvals, concurrent requests, failed transfers and the review controls.
 
 For a completed single review run, `python audit.py` compares the local baseline and final ledger against the decisions. Run a fresh sync first. This strict comparison expects the same website snapshot and no unrelated CRM edits during that window. The private ledgers aren’t in this repo.
-
-## Daily sync
-
-[schedule/crontab.example](schedule/crontab.example) has a 6:15 a.m. local-time cron entry. It’s an example and hasn’t been installed. Replace the path, supply BH_TOKEN through the job environment or the Keychain example, then test `sh schedule/daily.sh` from the project folder. The wrapper runs `app.py sync` and exits. It shares the app’s local history, so run it on the same machine in the same folder. A sleeping laptop can miss a run.
-
-This setup is for one reviewer. For a team, I’d move decision history to a shared database and record who approved each change.
 
 ## Development notes
 
