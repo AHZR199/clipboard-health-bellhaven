@@ -1,0 +1,5 @@
+# 06:15 daily in the cron host's local timezone. Replace the two paths.
+# Configure BH_TOKEN in the scheduler environment or use the Keychain wrapper below.
+15 6 * * * cd "/absolute/path/to/Bellhaven" && ./schedule/daily.sh >> "$HOME/bellhaven-sync.log" 2>&1
+# Alternative macOS entry (use only ONE). Generic password service Bellhaven-Sandbox, account = macOS username.
+# 15 6 * * * cd "/absolute/path/to/Bellhaven" && BH_TOKEN="$(/usr/bin/security find-generic-password -a "$USER" -s Bellhaven-Sandbox -w)" ./schedule/daily.sh >> "$HOME/bellhaven-sync.log" 2>&1
